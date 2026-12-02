@@ -155,6 +155,23 @@
   .config-warning { background: #FBEAE7; border: 1px solid #B23A2E; color: #8A3B32; border-radius: 8px; padding: 14px; font-size: 13px; margin: 20px auto; max-width: 600px; }
   ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-thumb { background: #C9962Baa; border-radius: 4px; }
+
+  /* Preselecciones v1.7 */
+  .ps-head, .ps-row { display: grid; grid-template-columns: 62px minmax(150px, 1.8fr) minmax(90px, 1fr) 44px 78px 150px 126px 74px; gap: 8px; align-items: center; }
+  .ps-head { font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: #6B7268; font-weight: 700; padding: 0 10px 6px; }
+  .ps-row { border: 1px solid #DFDBC9; border-radius: 8px; padding: 8px 10px; background: #fff; }
+  .ps-row .ps-note { grid-column: 1 / -1; }
+  .ps-sel { padding: 6px 8px; font-size: 12.5px; border-radius: 6px; width: 100%; }
+  .ps-group { display: flex; justify-content: space-between; margin: 16px 0 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #1E4638; border-bottom: 2px solid #C9962B; padding-bottom: 3px; }
+  .ps-row [data-l]::before { display: none; }
+  @media (max-width: 760px) {
+    .ps-head { display: none; }
+    .ps-row { grid-template-columns: 62px 1fr 1fr 1fr; grid-template-areas: "prio name name act" "pos age pie con" "stage stage stage stage" "note note note note"; }
+    .ps-row .c-prio { grid-area: prio; } .ps-row .c-name { grid-area: name; } .ps-row .c-act { grid-area: act; }
+    .ps-row .c-pos { grid-area: pos; } .ps-row .c-age { grid-area: age; } .ps-row .c-pie { grid-area: pie; } .ps-row .c-con { grid-area: con; }
+    .ps-row .c-stage { grid-area: stage; } .ps-row .ps-note { grid-area: note; }
+    .ps-row [data-l]::before { display: block; content: attr(data-l); font-size: 9.5px; color: #8A8F86; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  }
 </style>
 </head>
 <body>
@@ -176,7 +193,7 @@ const firebaseConfig = {
 };
 // ============================================================
 
-const APP_VERSION = "v1.6";
+const APP_VERSION = "v1.7";
 const APIKEY_KEY = "scouting-anthropic-key-v1";
 
 const POSITIONS = [
@@ -195,11 +212,16 @@ const LEAGUES = [
   "Primera División (ARG)", "Primera Nacional", "Primera B", "Primera C",
   "Federal A", "Reserva", "Liga Uruguaya", "Liga Colombiana",
   "Liga Chilena", "Liga Venezolana", "Liga Paraguaya", "Liga Boliviana",
+  "Liga Ecuatoriana", "Liga Peruana", "Liga Brasileña",
+  "Liga Costarricense", "Liga Panameña", "Liga Hondureña", "Liga Guatemalteca",
+  "Liga Salvadoreña", "Liga Nicaragüense",
+  "Liga Mexicana", "Liga Estadounidense", "Liga Canadiense",
+  "Liga Dominicana", "Liga Puertorriqueña",
   "Ligas del Interior", "Ligas Europeas", "Jugador Libre", "Otra",
 ];
 const LEVEL_STATUS = ["Para citar ya", "Plantel / rotación", "Jugador de proyección", "A desarrollar", "No da el nivel"];
 const TRACKING_STATUS = ["En seguimiento", "Recomendado", "Descartado", "Fichado"];
-const SOURCES = ["Visto en vivo", "Visto por video", "Recomendación de otro scout", "Redes sociales", "Transfermarkt / prensa", "Otro"];
+const SOURCES = ["Visto en vivo", "Visto por video", "Recomendación de otro scout", "Redes sociales", "Transfermarkt / prensa", "Ofrecido por representante", "Otro"];
 const FOOT = ["Derecho", "Izquierdo", "Ambidiestro"];
 const HORIZONS = ["Regional", "Continental", "Europeo"];
 
@@ -334,13 +356,13 @@ function parseCustomFormation(text) {
   return parts;
 }
 
-const PLAYER_FIELDS = ["name","club","league","primaryPosition","foot","height","dob","levelStatus","trackingStatus","source","reviewedOn","transfermarktUrl","youtubeUrl","photoUrl","summary","technical","physical","tactical","potential","potentialHorizon","comparables","weaknesses","notes","contractEnd","onLoan","loanFromClub","loanEnd"];
+const PLAYER_FIELDS = ["name","club","league","primaryPosition","foot","height","dob","levelStatus","trackingStatus","source","reviewedOn","transfermarktUrl","youtubeUrl","videoOwnUrl","instagramUrl","playerPhone","agentName","agentPhone","photoUrl","summary","technical","physical","tactical","potential","potentialHorizon","comparables","weaknesses","notes","contractEnd","onLoan","loanFromClub","loanEnd"];
 
 const EMPTY_PLAYER = {
   id: null, name: "", club: "", league: "", primaryPosition: "",
   additionalPositions: [], foot: "", height: "", dob: "",
   levelStatus: "", trackingStatus: "En seguimiento", source: "",
-  reviewedOn: "", transfermarktUrl: "", youtubeUrl: "", photoUrl: "", summary: "",
+  reviewedOn: "", transfermarktUrl: "", youtubeUrl: "", videoOwnUrl: "", instagramUrl: "", playerPhone: "", agentName: "", agentPhone: "", photoUrl: "", summary: "",
   technical: "", physical: "", tactical: "", potential: "",
   potentialHorizon: "", comparables: "", weaknesses: "", notes: "",
   contractEnd: "", onLoan: "", loanFromClub: "", loanEnd: "",
@@ -400,7 +422,26 @@ function calcAge(dob) {
   return Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24 * 365.25));
 }
 
-function playerToExcelRow(p) {
+// Instagram: acepta @usuario, usuario o un link completo. Devuelve el link o "" si no se puede armar.
+function instagramLink(v) {
+  const t = String(v || "").trim();
+  if (!t) return "";
+  if (/^https?:\/\//i.test(t)) return t;
+  const handle = t.replace(/^@/, "").replace(/^(www\.)?instagram\.com\//i, "").replace(/[\/?].*$/, "");
+  return /^[A-Za-z0-9._]+$/.test(handle) ? "https://instagram.com/" + handle : "";
+}
+// Teléfono: link para llamar y link de WhatsApp (el WhatsApp necesita el código de país).
+function phoneLinksHtml(phone) {
+  const t = String(phone || "").trim();
+  if (!t) return "";
+  const digits = t.replace(/[^\d]/g, "");
+  if (digits.length < 8) return esc(t);
+  const tel = (t.startsWith("+") ? "+" : "") + digits;
+  return `<a href="tel:${tel}" style="color:#1E4638; font-weight:600; text-decoration:none;">${esc(t)}</a> <a href="https://wa.me/${digits}" target="_blank" rel="noreferrer" style="color:#1E4638; font-size:12px; text-decoration:none;">WhatsApp ↗</a>`;
+}
+
+function playerToExcelRow(p, opts) {
+  const withContacts = !opts || opts.contacts !== false;
   return {
     "Nombre": p.name || "",
     "Club": p.club || "",
@@ -421,6 +462,13 @@ function playerToExcelRow(p) {
     "Fin de cesión": p.loanEnd || "",
     "Transfermarkt": p.transfermarktUrl || "",
     "YouTube": p.youtubeUrl || "",
+    "Video propio": p.videoOwnUrl || "",
+    "Instagram": p.instagramUrl || "",
+    ...(withContacts ? {
+      "Teléfono del jugador": p.playerPhone || "",
+      "Representante": p.agentName || "",
+      "Teléfono del representante": p.agentPhone || "",
+    } : {}),
     "Resumen": p.summary || "",
     "Técnica": p.technical || "",
     "Física": p.physical || "",
@@ -465,16 +513,6 @@ function exportAllExcel() {
   const wsRef = XLSX.utils.json_to_sheet(referencePlayers.map(referencePlayerToExcelRow));
   XLSX.utils.book_append_sheet(wb, wsRef, "Referencia");
   XLSX.writeFile(wb, `scout_note_auditoria_completa_${new Date().toISOString().slice(0, 10)}.xlsx`);
-}
-
-function exportPreselectionExcel(ps, members) {
-  if (!window.XLSX) { showMessage(false, "No se pudo cargar la librería de Excel. Revisá tu conexión a internet."); return; }
-  const rows = members.map(playerToExcelRow);
-  const ws = XLSX.utils.json_to_sheet(rows);
-  const wb = XLSX.utils.book_new();
-  const sheetName = (ps.name || "Preselección").slice(0, 31);
-  XLSX.utils.book_append_sheet(wb, ws, sheetName);
-  XLSX.writeFile(wb, `preseleccion_${(ps.name || "lista").replace(/[^a-z0-9]+/gi, "_").toLowerCase()}.xlsx`);
 }
 
 function cleanForFirestore(p) {
@@ -632,10 +670,11 @@ async function fetchPreselections() {
     showMessage(false, "No se pudieron cargar las preselecciones: " + e.message);
   }
 }
-async function createPreselection(name, initialPlayerId) {
+async function createPreselection(name, initialPlayerId, extra) {
   try {
     const ref = await db.collection("preselections").add({
       name, playerIds: initialPlayerId ? [initialPlayerId] : [],
+      ...(extra || {}),
       createdAt: firebase.firestore.FieldValue.serverTimestamp(),
     });
     await fetchPreselections();
@@ -651,11 +690,17 @@ async function renamePreselection(id, newName) {
 }
 async function togglePlayerInPreselection(preselectionId, playerId, add) {
   try {
-    await db.collection("preselections").doc(preselectionId).update({
+    const upd = {
       playerIds: add
         ? firebase.firestore.FieldValue.arrayUnion(playerId)
         : firebase.firestore.FieldValue.arrayRemove(playerId),
-    });
+    };
+    if (!add) {
+      // al sacar al jugador se borra también su prioridad, etapa y nota en esa lista
+      const cur = preselections.find((x) => x.id === preselectionId);
+      if (cur && cur.entries && cur.entries[playerId]) upd["entries." + playerId] = firebase.firestore.FieldValue.delete();
+    }
+    await db.collection("preselections").doc(preselectionId).update(upd);
     await fetchPreselections();
     return true;
   } catch (e) { showMessage(false, "No se pudo actualizar la preselección: " + e.message); return false; }
@@ -1151,26 +1196,153 @@ function cardHtml(p) {
 // ---------------------------------------------------------------------------
 // Preselecciones — vista de listas
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Preselecciones — v1.7
+// Modelo (todo opcional, las preselecciones viejas siguen igual):
+//   name, playerIds[] (lista de jugadores, no cambia)
+//   type, status ("Abierta" si falta), description
+//   entries: { [playerId]: { priority: "1"|"2"|"3", stage, note } }
+// ---------------------------------------------------------------------------
+const PS_TYPES = ["Mercado", "Rival", "Libres", "Banco de datos", "Otra"];
+const PS_STATUS = ["Abierta", "Cerrada", "Archivada"];
+const PS_STAGES = ["Por ver", "Visto", "Contactado", "En negociación", "Descartado"];
+const PS_STAGE_COLORS = { "Por ver": "#6B7268", "Visto": "#3E6B57", "Contactado": "#C9962B", "En negociación": "#1E4638", "Descartado": "#8A3B32" };
+const PS_PRIO_COLORS = { "1": "#C9962B", "2": "#3E6B57", "3": "#9AA096" };
+const PS_SORTS = [
+  ["line", "Por línea"], ["prio", "Prioridad"], ["age", "Edad (menor a mayor)"],
+  ["contract", "Fin de contrato (más próximo)"], ["name", "Nombre"],
+];
+let psUi = { sort: "line", addOpen: false, addQuery: "", internal: false, filter: "Abierta", search: "" };
+
+function psStatusOf(ps) { return PS_STATUS.includes(ps.status) ? ps.status : "Abierta"; }
+function psGroupLabel(pos) {
+  const g = POSITION_GROUPS.find((x) => x.positions.includes(pos));
+  return g ? g.label : "Sin posición";
+}
+function psAbbr(label) { return ({ "Arqueros": "ARQ", "Defensores": "DEF", "Mediocampistas": "MED", "Delanteros": "DEL" })[label] || "S/P"; }
+function psFmtDate(iso) {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || "");
+}
+// Contrato: "past" vencido, "soon" vence en 6 meses o menos, "ok" el resto, "none" sin dato.
+function psContractInfo(p) {
+  if (!p.contractEnd) return { level: "none", text: "–" };
+  const d = new Date(p.contractEnd);
+  if (isNaN(d)) return { level: "ok", text: esc(p.contractEnd) };
+  const days = (d.getTime() - Date.now()) / 86400000;
+  const level = days < 0 ? "past" : days <= 183 ? "soon" : "ok";
+  return { level, text: psFmtDate(p.contractEnd) };
+}
+function psPrioRank(ps, id) {
+  const v = ((ps.entries || {})[id] || {}).priority;
+  return v ? Number(v) : 9;
+}
+function psSortMembers(members, ps, sort) {
+  const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "es");
+  const arr = members.slice();
+  const groupIdx = (p) => {
+    const i = POSITION_GROUPS.findIndex((g) => g.positions.includes(p.primaryPosition));
+    return i < 0 ? 99 : i;
+  };
+  if (sort === "prio") arr.sort((a, b) => psPrioRank(ps, a.id) - psPrioRank(ps, b.id) || byName(a, b));
+  else if (sort === "age") arr.sort((a, b) => (calcAge(a.dob) ?? 999) - (calcAge(b.dob) ?? 999) || byName(a, b));
+  else if (sort === "contract") arr.sort((a, b) => String(a.contractEnd || "9999").localeCompare(String(b.contractEnd || "9999")) || byName(a, b));
+  else if (sort === "name") arr.sort(byName);
+  else arr.sort((a, b) => groupIdx(a) - groupIdx(b) || psPrioRank(ps, a.id) - psPrioRank(ps, b.id) || byName(a, b));
+  return arr;
+}
+
+// -- Datos ---------------------------------------------------------------------
+async function updatePreselectionFields(id, patch) {
+  try {
+    await db.collection("preselections").doc(id).update({ ...patch, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+    return true;
+  } catch (e) {
+    showMessage(false, "No se pudo guardar el cambio: " + e.message);
+    await fetchPreselections();
+    return false;
+  }
+}
+// Cada dato del jugador en la lista se escribe por separado (ruta "entries.ID.campo"):
+// así dos personas editando a la vez no se pisan.
+async function psSaveEntry(ps, playerId, patch) {
+  ps.entries = ps.entries || {};
+  ps.entries[playerId] = { ...(ps.entries[playerId] || {}), ...patch };
+  const upd = {};
+  Object.keys(patch).forEach((k) => { upd["entries." + playerId + "." + k] = patch[k]; });
+  return updatePreselectionFields(ps.id, upd);
+}
+
+// -- Lista de preselecciones ---------------------------------------------------
+function psCardHtml(ps) {
+  const memberIds = ps.playerIds || [];
+  const members = players.filter((p) => memberIds.includes(p.id));
+  const status = psStatusOf(ps);
+  const byLine = {};
+  members.forEach((p) => { const l = psAbbr(psGroupLabel(p.primaryPosition)); byLine[l] = (byLine[l] || 0) + 1; });
+  const lineText = ["ARQ", "DEF", "MED", "DEL", "S/P"].filter((l) => byLine[l]).map((l) => `${byLine[l]} ${l}`).join(" · ");
+  const p1 = members.filter((p) => ((ps.entries || {})[p.id] || {}).priority === "1").length;
+  const soon = members.filter((p) => ["soon", "past"].includes(psContractInfo(p).level)).length;
+  return `
+    <div class="card" data-preselection-id="${ps.id}">
+      <div class="disp card-name">${esc(ps.name)}</div>
+      <div class="card-club">${memberIds.length} jugador${memberIds.length !== 1 ? "es" : ""}${lineText ? " · " + lineText : ""}</div>
+      <div class="tagrow" style="margin-top:8px;">
+        ${ps.type ? `<span class="tag">${esc(ps.type)}</span>` : ""}
+        ${status !== "Abierta" ? `<span class="badge" style="background:${status === "Cerrada" ? "#6B7268" : "#9AA096"};">${status}</span>` : ""}
+        ${p1 ? `<span class="tag" style="background:#FBF6E8; color:#996B0E; font-weight:700;">★ ${p1} prioridad 1</span>` : ""}
+        ${soon ? `<span class="tag" style="background:#FBEAE8; color:#8A3B32; font-weight:600;">⏳ ${soon} contrato${soon !== 1 ? "s" : ""} por vencer</span>` : ""}
+      </div>
+    </div>`;
+}
+
 function renderPreselectionsList() {
   const area = document.getElementById("preselectionsArea");
   if (!area) return;
+  const counts = { Abierta: 0, Cerrada: 0, Archivada: 0 };
+  preselections.forEach((ps) => { counts[psStatusOf(ps)]++; });
+  const tabs = [["Abierta", "Abiertas"], ["Cerrada", "Cerradas"], ["Archivada", "Archivadas"], ["Todas", "Todas"]];
   area.innerHTML = `
-    <div style="margin-bottom:16px;">
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
       <button class="btn btn-gold" id="newPreselectionBtn">+ Nueva preselección</button>
+      ${preselections.length > 0 ? `<input type="text" id="psSearch" placeholder="Buscar preselección..." value="${esc(psUi.search)}" style="flex:1; min-width:160px; max-width:280px;">` : ""}
     </div>
-    ${preselections.length === 0 ? `<div class="empty">
-      <div class="disp">Todavía no armaste ninguna preselección</div>
-      <div>Creá una con el botón de arriba, o desde la ficha de un jugador con "➕ Preselección".</div>
-    </div>` : `<div class="grid">${preselections.map((ps) => `
-    <div class="card" data-preselection-id="${ps.id}">
-      <div class="disp card-name">${esc(ps.name)}</div>
-      <div class="card-club">${(ps.playerIds || []).length} jugador${(ps.playerIds || []).length !== 1 ? "es" : ""}</div>
-    </div>`).join("")}</div>`}
+    ${preselections.length > 0 ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px;">
+      ${tabs.map(([v, label]) => {
+        const n = v === "Todas" ? preselections.length : counts[v];
+        const on = psUi.filter === v;
+        return `<button data-ps-filter="${v}" style="border:1px solid ${on ? "#1E4638" : "#DFDBC9"}; background:${on ? "#1E4638" : "#fff"}; color:${on ? "#fff" : "#4A4F45"}; border-radius:20px; padding:5px 12px; font-size:12.5px; font-weight:600; cursor:pointer;">${label} (${n})</button>`;
+      }).join("")}
+    </div>` : ""}
+    <div id="psCards"></div>
   `;
+  const drawCards = () => {
+    const box = document.getElementById("psCards");
+    if (!box) return;
+    if (preselections.length === 0) {
+      box.innerHTML = `<div class="empty">
+        <div class="disp">Todavía no armaste ninguna preselección</div>
+        <div>Creá una con el botón de arriba, o desde la ficha de un jugador con "➕ Preselección".</div>
+      </div>`;
+      return;
+    }
+    const q = normalizeText(psUi.search);
+    const visible = preselections.filter((ps) =>
+      (psUi.filter === "Todas" || psStatusOf(ps) === psUi.filter) && (!q || normalizeText(ps.name).includes(q)));
+    box.innerHTML = visible.length === 0
+      ? `<div class="empty"><div>No hay preselecciones para mostrar con ese filtro.</div></div>`
+      : `<div class="grid">${visible.map(psCardHtml).join("")}</div>`;
+    box.querySelectorAll("[data-preselection-id]").forEach((card) => {
+      card.addEventListener("click", () => openPreselectionDetail(card.dataset.preselectionId));
+    });
+  };
+  drawCards();
   const newBtn = document.getElementById("newPreselectionBtn");
   if (newBtn) newBtn.addEventListener("click", openNewPreselectionModal);
-  area.querySelectorAll("[data-preselection-id]").forEach((card) => {
-    card.addEventListener("click", () => openPreselectionDetail(card.dataset.preselectionId));
+  const search = document.getElementById("psSearch");
+  if (search) search.addEventListener("input", () => { psUi.search = search.value; drawCards(); });
+  area.querySelectorAll("[data-ps-filter]").forEach((b) => {
+    b.addEventListener("click", () => { psUi.filter = b.dataset.psFilter; renderPreselectionsList(); });
   });
 }
 
@@ -1184,7 +1356,9 @@ function openNewPreselectionModal() {
         <button class="iconbtn" id="closeNewPsBtn">✕</button>
       </div>
       <label style="display:block; font-size:11px; text-transform:uppercase; color:#6B7268; font-weight:600; margin-bottom:6px;">Nombre</label>
-      <input type="text" id="newPsNameInput" placeholder="Ej: Preselección Octubre" style="margin-bottom:16px;">
+      <input type="text" id="newPsNameInput" placeholder="Ej: Preselección Octubre" style="margin-bottom:14px;">
+      <label style="display:block; font-size:11px; text-transform:uppercase; color:#6B7268; font-weight:600; margin-bottom:6px;">Tipo (opcional)</label>
+      <select id="newPsType" style="margin-bottom:16px;"><option value="">Sin tipo</option>${PS_TYPES.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select>
       <button class="btn btn-gold" id="confirmNewPsBtn" style="width:100%; justify-content:center;">Crear</button>
     </div>
   </div>`;
@@ -1195,24 +1369,94 @@ function openNewPreselectionModal() {
   const confirm = async () => {
     const name = input.value.trim();
     if (!name) { input.focus(); return; }
+    const type = document.getElementById("newPsType").value;
     const btn = document.getElementById("confirmNewPsBtn");
     btn.disabled = true; btn.textContent = "Creando...";
-    const id = await createPreselection(name, null);
-    if (id) { closeModal(); renderPreselectionsList(); openPreselectionDetail(id); showMessage(true, `Se creó "${name}".`); }
-    else { btn.disabled = false; btn.textContent = "Crear"; }
+    const id = await createPreselection(name, null, type ? { type } : null);
+    if (id) {
+      psUi.addOpen = true; psUi.addQuery = "";
+      closeModal(); renderPreselectionsList(); openPreselectionDetail(id); showMessage(true, `Se creó "${name}".`);
+    } else { btn.disabled = false; btn.textContent = "Crear"; }
   };
   document.getElementById("confirmNewPsBtn").addEventListener("click", confirm);
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") confirm(); });
 }
 
+// -- Detalle de una preselección -----------------------------------------------
 function openPreselectionDetail(id) {
   const ps = preselections.find((x) => x.id === id);
   if (!ps) return;
-  const members = players.filter((p) => (ps.playerIds || []).includes(p.id));
+  const prevModal = document.querySelector("#modalRoot .modal");
+  const prevScroll = prevModal ? prevModal.scrollTop : 0;
+  const entries = ps.entries || {};
+  const memberIds = ps.playerIds || [];
+  const members = psSortMembers(players.filter((p) => memberIds.includes(p.id)), ps, psUi.sort);
+  const p1 = members.filter((p) => (entries[p.id] || {}).priority === "1").length;
+  const soon = members.filter((p) => ["soon", "past"].includes(psContractInfo(p).level)).length;
+
+  // Buscador para sumar jugadores desde adentro de la lista
+  let addMatches = [];
+  if (psUi.addOpen) {
+    const q = normalizeText(psUi.addQuery);
+    addMatches = players
+      .filter((p) => !memberIds.includes(p.id) && (!q || normalizeText(p.name).includes(q) || normalizeText(p.club).includes(q)))
+      .slice(0, 8);
+  }
+
+  const rowHtml = (p) => {
+    const e = entries[p.id] || {};
+    const age = calcAge(p.dob);
+    const con = psContractInfo(p);
+    const conColor = con.level === "past" ? "#B23A2E" : con.level === "soon" ? "#996B0E" : "#1F231F";
+    const conTag = con.level === "past" ? " · vencido" : con.level === "soon" ? " · ≤ 6 meses" : "";
+    const prioBg = PS_PRIO_COLORS[e.priority] || "#fff";
+    const prioFg = e.priority ? "#fff" : "#6B7268";
+    const stageBg = PS_STAGE_COLORS[e.stage] || "#fff";
+    const stageFg = e.stage ? "#fff" : "#6B7268";
+    return `
+    <div class="ps-row" data-row="${p.id}">
+      <div class="c-prio"><select class="ps-sel" data-prio="${p.id}" title="Prioridad" style="background:${prioBg}; color:${prioFg}; font-weight:700;">
+        <option value="">—</option>${["1", "2", "3"].map((v) => `<option value="${v}" ${e.priority === v ? "selected" : ""}>P${v}</option>`).join("")}</select></div>
+      <div class="c-name"><div style="font-weight:600;">${esc(p.name)}</div>
+        <div style="font-size:12px; color:#6B7268;">${esc(p.club) || "Sin club"}${p.levelStatus ? " · " + esc(p.levelStatus) : ""}${p.onLoan === "true" ? " · cedido" : ""}</div></div>
+      <div class="c-pos" data-l="Posición" style="font-size:12.5px;">${esc(p.primaryPosition) || "–"}</div>
+      <div class="c-age" data-l="Edad" style="font-size:12.5px;">${age || "–"}</div>
+      <div class="c-pie" data-l="Pie" style="font-size:12.5px;">${esc(p.foot) || "–"}</div>
+      <div class="c-con" data-l="Contrato" style="font-size:12.5px; color:${conColor}; font-weight:${con.level === "soon" || con.level === "past" ? 700 : 400};">${con.text}${conTag}</div>
+      <div class="c-stage"><select class="ps-sel" data-stage="${p.id}" title="Etapa" style="background:${stageBg}; color:${stageFg};">
+        <option value="">Etapa…</option>${PS_STAGES.map((s) => `<option value="${esc(s)}" ${e.stage === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>
+      <div class="c-act" style="display:flex; gap:4px; justify-content:flex-end;">
+        <button class="iconbtn" data-view-player="${p.id}" title="Ver ficha">👁</button>
+        <button class="iconbtn danger" data-remove-player="${p.id}" title="Quitar de la lista">✕</button>
+      </div>
+      <div class="ps-note"><input type="text" data-note="${p.id}" value="${esc(e.note)}" placeholder="Nota sobre este jugador en esta lista…" style="font-size:13px; padding:7px 10px;"></div>
+    </div>`;
+  };
+
+  let listHtml = "";
+  if (members.length === 0) {
+    listHtml = `<div style="color:#6B7268; font-size:14px; padding:14px 0;">Todavía no tiene jugadores. Usá "＋ Agregar jugadores" o sumalos desde la ficha de cada uno.</div>`;
+  } else {
+    const head = `<div class="ps-head"><div>Prior.</div><div>Jugador</div><div>Posición</div><div>Edad</div><div>Pie</div><div>Contrato</div><div>Etapa</div><div></div></div>`;
+    if (psUi.sort === "line") {
+      const groups = [];
+      members.forEach((p) => {
+        const label = psGroupLabel(p.primaryPosition);
+        let g = groups.find((x) => x.label === label);
+        if (!g) { g = { label, items: [] }; groups.push(g); }
+        g.items.push(p);
+      });
+      listHtml = head + groups.map((g) => `<div class="ps-group"><span>${g.label}</span><span style="color:#6B7268; font-weight:600;">${g.items.length}</span></div>
+        <div style="display:flex; flex-direction:column; gap:6px;">${g.items.map(rowHtml).join("")}</div>`).join("");
+    } else {
+      listHtml = head + `<div style="display:flex; flex-direction:column; gap:6px;">${members.map(rowHtml).join("")}</div>`;
+    }
+  }
+
   const root = document.getElementById("modalRoot");
   root.innerHTML = `
   <div class="overlay" id="psOverlay">
-    <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal" style="max-width:1020px;" onclick="event.stopPropagation()">
       <div class="modal-head">
         <div class="disp" id="psNameDisplay" style="font-size:22px; font-weight:700; cursor:pointer;" title="Click para editar el nombre">${esc(ps.name)} <span style="font-size:14px; opacity:.5;">✎</span></div>
         <div style="display:flex; gap:8px;">
@@ -1222,29 +1466,65 @@ function openPreselectionDetail(id) {
       </div>
       <div id="psRenameArea"></div>
       <div id="psConfirmArea"></div>
-      <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;">
-        <button class="btn btn-secondary" id="exportTxtBtn">⬇ Exportar .txt</button>
-        <button class="btn btn-secondary" id="exportExcelBtnPs">⬇ Exportar Excel</button>
-        <button class="btn btn-secondary" id="exportPdfBtn">🖨 Exportar PDF</button>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-bottom:10px;">
+        <div><label style="display:block; font-size:10.5px; text-transform:uppercase; color:#6B7268; font-weight:600; margin-bottom:4px;">Tipo</label>
+          <select id="psTypeSel"><option value="">Sin tipo</option>${PS_TYPES.map((t) => `<option value="${esc(t)}" ${ps.type === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
+        <div><label style="display:block; font-size:10.5px; text-transform:uppercase; color:#6B7268; font-weight:600; margin-bottom:4px;">Estado</label>
+          <select id="psStatusSel">${PS_STATUS.map((t) => `<option value="${t}" ${psStatusOf(ps) === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+        <div style="grid-column:1 / -1;"><label style="display:block; font-size:10.5px; text-transform:uppercase; color:#6B7268; font-weight:600; margin-bottom:4px;">Descripción</label>
+          <input type="text" id="psDescInput" value="${esc(ps.description)}" placeholder="Para qué es esta lista (opcional)"></div>
       </div>
-      ${members.length === 0 ? `<div style="color:#6B7268; font-size:14px;">Todavía no tiene jugadores. Agregalos desde la ficha de cada uno.</div>` : `
-      <div style="display:flex; flex-direction:column; gap:8px;">
-        ${members.map((p) => `
-          <div style="display:flex; justify-content:space-between; align-items:center; border:1px solid #DFDBC9; border-radius:8px; padding:10px 12px;">
-            <div>
-              <div style="font-weight:600;">${esc(p.name)}</div>
-              <div style="font-size:12px; color:#6B7268;">${esc(p.club) || "Sin club"} ${p.primaryPosition ? "· " + esc(p.primaryPosition) : ""}</div>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <button class="iconbtn" data-view-player="${p.id}">👁</button>
-              <button class="iconbtn danger" data-remove-player="${p.id}">✕</button>
-            </div>
-          </div>`).join("")}
-      </div>`}
+
+      <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:12.5px; color:#4A4F45; margin:12px 0;">
+        <span><b>${members.length}</b> jugador${members.length !== 1 ? "es" : ""}</span>
+        ${p1 ? `<span style="color:#996B0E;"><b>★ ${p1}</b> prioridad 1</span>` : ""}
+        ${soon ? `<span style="color:#8A3B32;"><b>⏳ ${soon}</b> con contrato por vencer</span>` : ""}
+      </div>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+        <button class="btn btn-gold" id="psAddToggle" style="padding:8px 14px;">${psUi.addOpen ? "Cerrar buscador" : "＋ Agregar jugadores"}</button>
+        <select id="psSortSel" style="width:auto; min-width:200px;">${PS_SORTS.map(([v, l]) => `<option value="${v}" ${psUi.sort === v ? "selected" : ""}>Ordenar: ${l}</option>`).join("")}</select>
+      </div>
+
+      ${psUi.addOpen ? `<div style="background:#FBF6E8; border:1px solid #EADFC0; border-radius:10px; padding:12px; margin-bottom:14px;">
+        <input type="text" id="psAddInput" value="${esc(psUi.addQuery)}" placeholder="Buscar por nombre o club..." style="background:#fff; margin-bottom:8px;">
+        <div style="font-size:11px; text-transform:uppercase; color:#996B0E; font-weight:700; margin-bottom:6px;">${psUi.addQuery ? "Resultados" : "Últimos cargados"}</div>
+        ${addMatches.length === 0 ? `<div style="font-size:13px; color:#6B7268;">${players.length === 0 ? "Todavía no cargaste jugadores." : "No hay jugadores para sumar con esa búsqueda."}</div>` :
+          `<div style="display:flex; flex-direction:column; gap:6px;">${addMatches.map((p) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#fff; border:1px solid #EADFC0; border-radius:8px; padding:7px 10px;">
+              <div><div style="font-weight:600; font-size:13.5px;">${esc(p.name)}</div>
+                <div style="font-size:12px; color:#6B7268;">${esc(p.club) || "Sin club"}${p.primaryPosition ? " · " + esc(p.primaryPosition) : ""}</div></div>
+              <button class="btn btn-secondary" data-add-player="${p.id}" style="padding:5px 12px;">＋ Sumar</button>
+            </div>`).join("")}</div>`}
+      </div>` : ""}
+
+      ${listHtml}
+
+      <div style="border-top:1px solid #EDEEE6; margin-top:18px; padding-top:14px;">
+        <div style="font-size:11px; text-transform:uppercase; color:#6B7268; font-weight:700; margin-bottom:8px;">Exportar</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button class="btn btn-secondary" id="exportTxtBtn">⬇ .txt</button>
+          <button class="btn btn-secondary" id="exportExcelBtnPs">⬇ Excel</button>
+          <button class="btn btn-secondary" id="exportPdfBtn">🖨 PDF</button>
+          <label style="display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; margin-left:6px;">
+            <input type="checkbox" id="psInternalChk" ${psUi.internal ? "checked" : ""} style="width:16px; height:16px; accent-color:#C9962B;">
+            Versión interna (etapa, notas y teléfonos)
+          </label>
+        </div>
+        <div style="font-size:12px; color:#6B7268; margin-top:6px;">La versión compartida lleva la prioridad pero no las etapas, notas ni teléfonos. Se exporta en el orden que estás viendo.</div>
+      </div>
     </div>
   </div>`;
+
+  const modalEl = root.querySelector(".modal");
+  if (modalEl) modalEl.scrollTop = prevScroll;
+
+  const rerender = () => openPreselectionDetail(ps.id);
   document.getElementById("psOverlay").addEventListener("click", closeModal);
   document.getElementById("closePsBtn").addEventListener("click", closeModal);
+
+  // Renombrar
   document.getElementById("psNameDisplay").addEventListener("click", () => {
     document.getElementById("psRenameArea").innerHTML = `
       <div style="display:flex; gap:8px; margin-bottom:14px;">
@@ -1258,18 +1538,82 @@ function openPreselectionDetail(id) {
       const newName = input.value.trim();
       if (!newName) return;
       await renamePreselection(ps.id, newName);
-      openPreselectionDetail(ps.id);
+      rerender();
     });
     document.getElementById("cancelPsNameBtn").addEventListener("click", () => { document.getElementById("psRenameArea").innerHTML = ""; });
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("savePsNameBtn").click(); });
   });
-  document.getElementById("exportTxtBtn").addEventListener("click", () => exportPreselectionTxt(ps, members));
-  document.getElementById("exportExcelBtnPs").addEventListener("click", () => exportPreselectionExcel(ps, members));
-  document.getElementById("exportPdfBtn").addEventListener("click", () => exportPreselectionPdf(ps, members));
+
+  // Tipo, estado, descripción
+  document.getElementById("psTypeSel").addEventListener("change", async (e) => {
+    ps.type = e.target.value;
+    await updatePreselectionFields(ps.id, { type: ps.type });
+    renderPreselectionsList();
+  });
+  document.getElementById("psStatusSel").addEventListener("change", async (e) => {
+    ps.status = e.target.value;
+    await updatePreselectionFields(ps.id, { status: ps.status });
+    renderPreselectionsList();
+  });
+  document.getElementById("psDescInput").addEventListener("change", async (e) => {
+    ps.description = e.target.value.trim();
+    await updatePreselectionFields(ps.id, { description: ps.description });
+  });
+
+  // Orden y buscador
+  document.getElementById("psSortSel").addEventListener("change", (e) => { psUi.sort = e.target.value; rerender(); });
+  document.getElementById("psAddToggle").addEventListener("click", () => { psUi.addOpen = !psUi.addOpen; rerender(); });
+  const addInput = document.getElementById("psAddInput");
+  if (addInput) {
+    addInput.addEventListener("input", () => {
+      psUi.addQuery = addInput.value;
+      rerender();
+      const again = document.getElementById("psAddInput");
+      if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+    });
+    if (psUi.addQuery) { addInput.focus(); addInput.setSelectionRange(addInput.value.length, addInput.value.length); }
+  }
+  root.querySelectorAll("[data-add-player]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      await togglePlayerInPreselection(ps.id, btn.dataset.addPlayer, true);
+      rerender();
+    });
+  });
+
+  // Prioridad, etapa y nota por jugador
+  root.querySelectorAll("[data-prio]").forEach((sel) => {
+    sel.addEventListener("change", async () => { await psSaveEntry(ps, sel.dataset.prio, { priority: sel.value }); rerender(); });
+  });
+  root.querySelectorAll("[data-stage]").forEach((sel) => {
+    sel.addEventListener("change", async () => { await psSaveEntry(ps, sel.dataset.stage, { stage: sel.value }); rerender(); });
+  });
+  root.querySelectorAll("[data-note]").forEach((inp) => {
+    inp.addEventListener("change", () => { psSaveEntry(ps, inp.dataset.note, { note: inp.value.trim() }); });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") inp.blur(); });
+  });
+  root.querySelectorAll("[data-view-player]").forEach((btn) => {
+    btn.addEventListener("click", () => openDetail(btn.dataset.viewPlayer));
+  });
+  root.querySelectorAll("[data-remove-player]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await togglePlayerInPreselection(ps.id, btn.dataset.removePlayer, false);
+      rerender();
+    });
+  });
+
+  // Exportar
+  const internalChk = document.getElementById("psInternalChk");
+  internalChk.addEventListener("change", () => { psUi.internal = internalChk.checked; });
+  document.getElementById("exportTxtBtn").addEventListener("click", () => exportPreselectionTxt(ps, members, psUi.internal));
+  document.getElementById("exportExcelBtnPs").addEventListener("click", () => exportPreselectionExcel(ps, members, psUi.internal));
+  document.getElementById("exportPdfBtn").addEventListener("click", () => exportPreselectionPdf(ps, members, psUi.internal));
+
+  // Eliminar
   document.getElementById("deletePsBtn").addEventListener("click", () => {
     document.getElementById("psConfirmArea").innerHTML = `
       <div class="confirm-box">
-        ¿Eliminar la preselección "${esc(ps.name)}"? Los jugadores no se borran, solo la lista.
+        ¿Eliminar la preselección "${esc(ps.name)}"? Los jugadores no se borran, solo la lista. Si solo querés sacarla de la vista, mejor pasala a "Archivada".
         <div style="margin-top:8px; display:flex; gap:8px;">
           <button id="confirmDeletePsBtn" style="background:#B23A2E; color:#fff; border:none; border-radius:6px; padding:6px 12px; font-size:13px; cursor:pointer;">Sí, eliminar</button>
           <button id="cancelDeletePsBtn" style="background:#fff; border:1px solid #CFCBBB; border-radius:6px; padding:6px 12px; font-size:13px; cursor:pointer;">Cancelar</button>
@@ -1281,54 +1625,98 @@ function openPreselectionDetail(id) {
     });
     document.getElementById("cancelDeletePsBtn").addEventListener("click", () => { document.getElementById("psConfirmArea").innerHTML = ""; });
   });
-  root.querySelectorAll("[data-view-player]").forEach((btn) => {
-    btn.addEventListener("click", () => openDetail(btn.dataset.viewPlayer));
-  });
-  root.querySelectorAll("[data-remove-player]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      await togglePlayerInPreselection(ps.id, btn.dataset.removePlayer, false);
-      openPreselectionDetail(ps.id);
-    });
-  });
 }
 
-function exportPreselectionTxt(ps, members) {
-  let text = `PRESELECCIÓN: ${ps.name}\n${"=".repeat(30)}\n\n`;
+// -- Exportaciones ---------------------------------------------------------------
+function psExportInfo(ps, p, internal) {
+  const e = (ps.entries || {})[p.id] || {};
+  return {
+    prio: e.priority ? "P" + e.priority : "",
+    stage: internal ? (e.stage || "") : "",
+    note: internal ? (e.note || "") : "",
+    contacts: internal ? [
+      p.playerPhone ? "Jugador: " + p.playerPhone : "",
+      (p.agentName || p.agentPhone) ? "Representante: " + [p.agentName, p.agentPhone].filter(Boolean).join(" — ") : "",
+    ].filter(Boolean) : [],
+  };
+}
+
+function exportPreselectionExcel(ps, members, internal) {
+  if (!window.XLSX) { showMessage(false, "No se pudo cargar la librería de Excel. Revisá tu conexión a internet."); return; }
+  const rows = members.map((p, i) => {
+    const info = psExportInfo(ps, p, internal);
+    return {
+      "Nº": i + 1,
+      "Prioridad": info.prio,
+      ...playerToExcelRow(p, { contacts: !!internal }),
+      ...(internal ? { "Etapa": info.stage, "Nota de la lista": info.note } : {}),
+    };
+  });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  const sheetName = (ps.name || "Preselección").replace(/[\\/?*\[\]:]/g, " ").slice(0, 31);
+  XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  XLSX.writeFile(wb, `preseleccion_${(ps.name || "lista").replace(/[^a-z0-9]+/gi, "_").toLowerCase()}${internal ? "_interna" : ""}.xlsx`);
+}
+
+function exportPreselectionTxt(ps, members, internal) {
+  let text = `PRESELECCIÓN: ${ps.name}\n${"=".repeat(30)}\n`;
+  const meta = [ps.type, psStatusOf(ps) !== "Abierta" ? psStatusOf(ps) : ""].filter(Boolean).join(" · ");
+  if (meta) text += `${meta}\n`;
+  if (ps.description) text += `${ps.description}\n`;
+  text += `\n`;
   members.forEach((p, i) => {
     const age = calcAge(p.dob);
-    text += `${i + 1}. ${p.name}\n`;
+    const info = psExportInfo(ps, p, internal);
+    text += `${i + 1}. ${info.prio ? "[" + info.prio + "] " : ""}${p.name}\n`;
     text += `   Club: ${p.club || "-"}${p.league ? " (" + p.league + ")" : ""}\n`;
     text += `   Posición: ${p.primaryPosition || "-"}${(p.additionalPositions || []).length ? " / " + p.additionalPositions.join(", ") : ""}\n`;
     text += `   Edad: ${age || "-"}   Pie: ${p.foot || "-"}   Altura: ${p.height ? p.height + " cm" : "-"}\n`;
     text += `   Nivel: ${p.levelStatus || "-"}\n`;
+    if (p.contractEnd) text += `   Contrato hasta: ${psFmtDate(p.contractEnd)}\n`;
     if (p.summary) text += `   Resumen: ${p.summary}\n`;
     if (p.transfermarktUrl) text += `   Transfermarkt: ${p.transfermarktUrl}\n`;
+    if (p.videoOwnUrl) text += `   Video propio: ${p.videoOwnUrl}\n`;
     if (p.youtubeUrl) text += `   YouTube: ${p.youtubeUrl}\n`;
+    if (p.instagramUrl) text += `   Instagram: ${p.instagramUrl}\n`;
+    if (info.stage) text += `   Etapa: ${info.stage}\n`;
+    if (info.note) text += `   Nota: ${info.note}\n`;
+    info.contacts.forEach((c) => { text += `   ${c}\n`; });
     text += `\n`;
   });
   const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `preseleccion_${ps.name.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}.txt`;
+  a.download = `preseleccion_${ps.name.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}${internal ? "_interna" : ""}.txt`;
   a.click();
   URL.revokeObjectURL(url);
 }
 
-function exportPreselectionPdf(ps, members) {
+function exportPreselectionPdf(ps, members, internal) {
   const win = window.open("", "_blank");
+  let lastGroup = null;
   const rows = members.map((p, i) => {
     const age = calcAge(p.dob);
-    return `
+    const info = psExportInfo(ps, p, internal);
+    let groupHead = "";
+    if (psUi.sort === "line") {
+      const g = psGroupLabel(p.primaryPosition);
+      if (g !== lastGroup) { groupHead = `<h2 style="font-size:14px; text-transform:uppercase; color:#1E4638; border-bottom:2px solid #C9962B; padding-bottom:3px; margin:22px 0 0;">${esc(g)}</h2>`; lastGroup = g; }
+    }
+    return `${groupHead}
       <div style="page-break-inside:avoid; border-bottom:1px solid #ccc; padding:14px 0;">
-        <div style="font-size:16px; font-weight:700;">${i + 1}. ${esc(p.name)}</div>
+        <div style="font-size:16px; font-weight:700;">${i + 1}. ${info.prio ? `<span style="background:#C9962B; color:#fff; font-size:11px; padding:2px 7px; border-radius:10px; vertical-align:2px;">${info.prio}</span> ` : ""}${esc(p.name)}</div>
         <div style="font-size:13px; color:#444; margin-top:2px;">${esc(p.club) || "-"}${p.league ? " · " + esc(p.league) : ""}</div>
         <div style="font-size:13px; margin-top:4px;">
           Posición: ${esc(p.primaryPosition) || "-"}${(p.additionalPositions || []).length ? " / " + esc(p.additionalPositions.join(", ")) : ""} &nbsp;·&nbsp;
           Edad: ${age || "-"} &nbsp;·&nbsp; Pie: ${esc(p.foot) || "-"} &nbsp;·&nbsp; Altura: ${p.height ? esc(p.height) + " cm" : "-"}
         </div>
-        <div style="font-size:13px; margin-top:2px;"><b>Nivel:</b> ${esc(p.levelStatus) || "-"}</div>
+        <div style="font-size:13px; margin-top:2px;"><b>Nivel:</b> ${esc(p.levelStatus) || "-"}${p.contractEnd ? ` &nbsp;·&nbsp; <b>Contrato hasta:</b> ${esc(psFmtDate(p.contractEnd))}` : ""}</div>
         ${p.summary ? `<div style="font-size:13px; margin-top:4px;">${esc(p.summary)}</div>` : ""}
+        ${info.stage ? `<div style="font-size:13px; margin-top:4px;"><b>Etapa:</b> ${esc(info.stage)}</div>` : ""}
+        ${info.note ? `<div style="font-size:13px; margin-top:2px;"><b>Nota:</b> ${esc(info.note)}</div>` : ""}
+        ${info.contacts.map((c) => `<div style="font-size:13px; margin-top:2px;">${esc(c)}</div>`).join("")}
       </div>`;
   }).join("");
   win.document.write(`
@@ -1339,7 +1727,8 @@ function exportPreselectionPdf(ps, members) {
       ${branding.crestUrl ? `<img src="${branding.crestUrl}" style="height:56px; width:56px; object-fit:contain;">` : ""}
       <h1 style="margin:0;">${esc(ps.name)}</h1>
     </div>
-    <div class="meta">${members.length} jugadores · generado el ${new Date().toLocaleDateString("es-AR")}</div>
+    <div class="meta">${members.length} jugadores${ps.type ? " · " + esc(ps.type) : ""} · generado el ${new Date().toLocaleDateString("es-AR")}${internal ? " · versión interna" : ""}</div>
+    ${ps.description ? `<div class="meta" style="margin-top:-12px;">${esc(ps.description)}</div>` : ""}
     ${rows}
     </body></html>`);
   win.document.close();
@@ -3074,6 +3463,10 @@ function openDetail(id) {
           ${p.contractEnd ? `<span class="tag">Contrato hasta ${esc(p.contractEnd)}</span>` : ""}
           ${p.onLoan === "true" && p.loanEnd ? `<span class="tag">Cesión hasta ${esc(p.loanEnd)}</span>` : ""}
         </div>
+        ${(p.playerPhone || p.agentName || p.agentPhone) ? `<div style="background:#EDEEE6; border-radius:8px; padding:10px 12px; margin-bottom:16px; display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:13px;">
+          ${p.playerPhone ? `<div><div style="font-size:10.5px; text-transform:uppercase; color:#6B7268; font-weight:700; margin-bottom:2px;">Jugador</div>${phoneLinksHtml(p.playerPhone)}</div>` : ""}
+          ${(p.agentName || p.agentPhone) ? `<div><div style="font-size:10.5px; text-transform:uppercase; color:#6B7268; font-weight:700; margin-bottom:2px;">Representante</div>${p.agentName ? esc(p.agentName) + "<br>" : ""}${phoneLinksHtml(p.agentPhone)}</div>` : ""}
+        </div>` : ""}
         ${section("Resumen", p.summary)}
         ${section("1 · Características técnicas", p.technical)}
         ${section("2 · Características físicas", p.physical)}
@@ -3085,8 +3478,10 @@ function openDetail(id) {
         <div style="display:flex; justify-content:space-between; align-items:center; margin-top:20px; padding-top:14px; border-top:1px solid #EDEEE6; font-size:12px; color:#6B7268;">
           <div>${p.source ? "Fuente: " + esc(p.source) : ""}${p.reviewedOn ? " · Revisado: " + esc(p.reviewedOn) : ""}</div>
           <div style="display:flex; gap:14px;">
+            ${p.videoOwnUrl ? `<a href="${esc(p.videoOwnUrl)}" target="_blank" rel="noreferrer" style="color:#1E4638; font-weight:600; text-decoration:none;">🎬 Video propio ↗</a>` : ""}
             ${p.youtubeUrl ? `<a href="${esc(p.youtubeUrl)}" target="_blank" rel="noreferrer" style="color:#B23A2E; font-weight:600; text-decoration:none;">▶ YouTube ↗</a>` : ""}
             ${p.transfermarktUrl ? `<a href="${esc(p.transfermarktUrl)}" target="_blank" rel="noreferrer" style="color:#1E4638; font-weight:600; text-decoration:none;">Transfermarkt ↗</a>` : ""}
+            ${instagramLink(p.instagramUrl) ? `<a href="${esc(instagramLink(p.instagramUrl))}" target="_blank" rel="noreferrer" style="color:#9B3B7A; font-weight:600; text-decoration:none;">Instagram ↗</a>` : (p.instagramUrl ? `<span>Instagram: ${esc(p.instagramUrl)}</span>` : "")}
           </div>
         </div>
       </div>
@@ -3149,7 +3544,7 @@ function openPreselectionPicker(player) {
         <div style="font-size:13px; color:#6B7268; margin-bottom:12px;">${esc(player.name)}</div>
         <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px; max-height:240px; overflow-y:auto;">
           ${preselections.length === 0 ? `<div style="font-size:13px; color:#6B7268;">Todavía no tenés ninguna preselección creada.</div>` :
-            preselections.map((ps) => {
+            preselections.filter((ps) => psStatusOf(ps) !== "Archivada" || (ps.playerIds || []).includes(player.id)).map((ps) => {
               const checked = (ps.playerIds || []).includes(player.id);
               return `<label style="display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer;">
                 <input type="checkbox" data-ps-id="${ps.id}" ${checked ? "checked" : ""} style="width:16px; height:16px;">
@@ -3692,7 +4087,15 @@ TEXTO A ESTRUCTURAR:
           <div><label style="display:block; font-size:10.5px; text-transform:uppercase; color:#996B0E; font-weight:600; margin-bottom:4px;">Fin de cesión</label><input type="date" id="f_loanEnd" value="${esc(form.loanEnd)}" style="background:#fff;"></div>
         </div>
         <div class="field full"><label>Link Transfermarkt</label><input type="text" id="f_transfermarktUrl" value="${esc(form.transfermarktUrl)}" placeholder="https://..." style="background:#fff;"></div>
-        <div class="field full"><label>Link de YouTube</label><input type="text" id="f_youtubeUrl" value="${esc(form.youtubeUrl)}" placeholder="https://youtube.com/..." style="background:#fff;"></div>
+        <div class="field full"><label>Video propio (armado por nosotros)</label><input type="text" id="f_videoOwnUrl" value="${esc(form.videoOwnUrl)}" placeholder="https://..." style="background:#fff;"></div>
+        <div class="field full"><label>Video de YouTube / recibido</label><input type="text" id="f_youtubeUrl" value="${esc(form.youtubeUrl)}" placeholder="https://youtube.com/..." style="background:#fff;"></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+          <div class="field" style="margin-bottom:0;"><label>Instagram del jugador</label><input type="text" id="f_instagramUrl" value="${esc(form.instagramUrl)}" placeholder="@usuario o link" style="background:#fff;"></div>
+          <div class="field" style="margin-bottom:0;"><label>Teléfono del jugador</label><input type="text" id="f_playerPhone" value="${esc(form.playerPhone)}" placeholder="+54 9 11 5555 1234" style="background:#fff;"></div>
+          <div class="field" style="margin-bottom:0;"><label>Representante</label><input type="text" id="f_agentName" value="${esc(form.agentName)}" placeholder="Nombre" style="background:#fff;"></div>
+          <div class="field" style="margin-bottom:0;"><label>Teléfono del representante</label><input type="text" id="f_agentPhone" value="${esc(form.agentPhone)}" placeholder="+54 9 11 5555 1234" style="background:#fff;"></div>
+          <div style="grid-column:1 / -1; font-size:11.5px; color:#6B7268;">Los teléfonos son datos privados: poné el código de país para que ande el link de WhatsApp. No salen en las exportaciones de preselecciones salvo que lo pidas.</div>
+        </div>
         <div class="field full" style="margin-bottom:0;"><label>Link de la foto (opcional)</label><input type="text" id="f_photoUrl" value="${esc(form.photoUrl)}" placeholder="https://..." style="background:#fff;"></div>
       </div>
       <div style="font-size:10.5px; text-transform:uppercase; color:var(--brand-accent); font-weight:700; letter-spacing:.05em; margin-bottom:10px;">Ficha de scouting</div>
